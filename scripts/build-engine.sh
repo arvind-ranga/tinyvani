@@ -19,7 +19,11 @@ if [ ! -d "$src/.git" ]; then
 fi
 if [ "$(git -C "$src" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$REV" ]; then
     git -C "$src" fetch -q --depth 1 origin "$REV"
-    git -C "$src" checkout -q --detach FETCH_HEAD
+    # This fork commits the engine sources under third_party/tinyasr, so a
+    # plain checkout aborts on untracked-file conflicts. Clean first: the
+    # pinned revision below replaces them byte-for-byte.
+    git -C "$src" clean -fdxq
+    git -C "$src" checkout -q -f --detach FETCH_HEAD
 fi
 
 rustup target add aarch64-linux-android
