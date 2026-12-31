@@ -1,0 +1,10 @@
+.gradle/
+*/build/
+local.properties
+*.iml
+.idea/
+build/
+app/src/full/assets/models/
+
+.cxx/
+*/.cxx/

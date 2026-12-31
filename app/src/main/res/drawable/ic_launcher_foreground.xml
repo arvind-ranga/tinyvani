@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TinyVani adaptive icon foreground (transparent bg, brand teal behind):
+     microphone over two caption lines, with sound bars at the sides.
+     Safe zone: the mark keeps inside the central 66dp circle area. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- side sound bars (violet) -->
+    <path
+        android:fillColor="#C4B5FD"
+        android:pathData="M24,44 h6 a3,3 0 0 1 3,3 v14 a3,3 0 0 1 -3,3 h-6 a3,3 0 0 1 -3,-3 V47 a3,3 0 0 1 3,-3 Z" />
+    <path
+        android:fillColor="#C4B5FD"
+        android:pathData="M78,44 h6 a3,3 0 0 1 3,3 v14 a3,3 0 0 1 -3,3 h-6 a3,3 0 0 1 -3,-3 V47 a3,3 0 0 1 3,-3 Z" />
+    <path
+        android:fillColor="#DDD6FE"
+        android:pathData="M14,50 h5 a2.5,2.5 0 0 1 2.5,2.5 v3 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-3 A2.5,2.5 0 0 1 14,50 Z" />
+    <path
+        android:fillColor="#DDD6FE"
+        android:pathData="M88.5,50 h5 a2.5,2.5 0 0 1 2.5,2.5 v3 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-3 a2.5,2.5 0 0 1 2.5,-2.5 Z" />
+
+    <!-- microphone capsule -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,18 a10,10 0 0 1 10,10 v16 a10,10 0 0 1 -20,0 V28 a10,10 0 0 1 10,-10 Z" />
+    <!-- mic cradle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,42 v4 a16,16 0 0 0 32,0 v-4 h-5 v4 a11,11 0 0 1 -22,0 v-4 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,61 h6 v8 h-6 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,69 h24 a3,3 0 0 1 3,3 v1 a3,3 0 0 1 -3,3 H42 a3,3 0 0 1 -3,-3 v-1 a3,3 0 0 1 3,-3 Z" />
+
+    <!-- caption / subtitle lines -->
+    <path
+        android:fillColor="#5EEAD4"
+        android:pathData="M26,83 h56 a3.5,3.5 0 0 1 3.5,3.5 v1 a3.5,3.5 0 0 1 -3.5,3.5 H26 a3.5,3.5 0 0 1 -3.5,-3.5 v-1 A3.5,3.5 0 0 1 26,83 Z" />
+    <path
+        android:fillColor="#99F6E4"
+        android:pathData="M36,94 h36 a3,3 0 0 1 3,3 a3,3 0 0 1 -3,3 H36 a3,3 0 0 1 -3,-3 a3,3 0 0 1 3,-3 Z" />
+</vector>

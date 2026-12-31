@@ -1,0 +1,33 @@
+# TinyVani NOTICE
+
+TinyVani is a fork of ampl0/tinyasr (GPL-3.0-or-later) extended with
+clean-room implementations of the live-subtitles, floating-toolbar and
+voice-keyboard workflows found in notune/android_transcribe_app and in the
+Whisperian Android app (app.whisperian.client). No code, assets or binaries
+from NoTune or Whisperian are included; their public behaviour was studied
+and reimplemented against the TinyASR engine.
+
+## Third-party components
+
+1. The engine, built from https://github.com/dkaraush/tinyasr
+   (GPL-3.0-or-later). scripts/build-engine.sh fetches the pinned revision,
+   compiles it for Android arm64 and stages:
+
+     - app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a  (the static library)
+     - third_party/tinyasr/                              (source + header)
+     - app/src/full/assets/models/*                      (only for the "full" flavor)
+
+   The repository also ships the model packs themselves, so the "full" flavor
+   can bundle them. If you redistribute the app, the GPL applies to the
+   combined work; see third_party/tinyasr/LICENSE and ./LICENSE.
+
+2. Model packs (e.g. en.tzf, hi-mr-ur.tzf, silero_vad.onnx, tinylid.bin) —
+   from the same upstream repository / Telegram pack catalogue. The "core"
+   flavor ships none: import them yourself. Imported packs are the user's
+   own files and are not redistributed by this repository.
+
+## Internal naming
+
+The engine library, thread names and a few log tags still say "tinyasr":
+that is the upstream engine's name and its JNI entry points, kept so the
+native bridge stays byte-identical to upstream.
