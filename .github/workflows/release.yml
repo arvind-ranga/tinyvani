@@ -1,0 +1,67 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+
+      # Builds the tinyasr engine for arm64 from its pinned revision and stages
+      # the static library, the header and the model packs for the "full" flavor.
+      - name: Build the engine
+        run: |
+          rustup target add aarch64-linux-android
+          scripts/build-engine.sh
+
+      - name: Check layouts
+        run: scripts/check-layout.sh
+
+      - name: Assemble APKs
+        run: gradle assembleCoreDebug assembleFullDebug --no-daemon
+
+      - name: Stage release APKs
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/core/debug/*-core-debug.apk dist/tinyvani-core.apk
+          cp app/build/outputs/apk/full/debug/*-full-debug.apk dist/tinyvani-full.apk
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyvani-apk
+          path: dist/*.apk
+
+      # Test binaries for this fork are signed with the CI debug key so they
+      # install directly; they are not store signed releases.
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}
+          name: TinyVani ${{ github.ref_type == 'tag' && github.ref_name || 'v3.0.0' }}
+          body_path: .github/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: dist/*.apk
