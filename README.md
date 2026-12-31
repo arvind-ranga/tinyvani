@@ -15,6 +15,27 @@ Fork of [ampl0/tinyasr](https://github.com/ampl0/tinyasr) × the live-subtitles/
 
 ---
 
+> ## ⚠️ Development status: experimental — do not rely on this app
+>
+> **TinyVani is under active development and is not production-ready. Do
+> not rely on it for anything important.** It is a work-in-progress fork /
+> proof-of-concept, provided as-is for evaluation only.
+>
+> - Expect bugs, missing features, rough UI, and breaking changes without notice.
+> - Releases are **debug-signed test builds** (CI key): signature changes
+>   between builds, so updates may require uninstalling the previous build
+>   first (you will lose on-device settings, history and imported models).
+> - There is **no warranty and no support**: no guarantee of accuracy,
+>   stability, data preservation or security. Back up anything you care about.
+> - The local transcription engine and dictation surfaces are still being
+>   tested on real devices; behaviour may differ across phones/Android versions.
+>
+> Use it only if you want to try an unfinished app and report problems.
+> For dependable offline dictation today, use the upstream
+> [ampl0/tinyasr](https://github.com/ampl0/tinyasr) releases instead.
+
+---
+
 ## What's new in TinyVani (vs. upstream tinyasr)
 
 | Feature | How |
