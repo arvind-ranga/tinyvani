@@ -22,14 +22,21 @@ public final class HistoryStore {
     public static final class Entry {
         public final long at;
         public final String text;
+        /** Raw engine text before post-processing (falls back to text). */
+        public final String raw;
         public final String meta;
         public final String profile;
 
-        Entry(long at, String text, String meta, String profile) {
+        Entry(long at, String text, String raw, String meta, String profile) {
             this.at = at;
             this.text = text;
+            this.raw = raw == null || raw.isEmpty() ? text : raw;
             this.meta = meta;
             this.profile = profile;
+        }
+
+        public boolean failed() {
+            return meta != null && meta.startsWith("failed");
         }
     }
 
@@ -42,6 +49,11 @@ public final class HistoryStore {
     }
 
     public synchronized void add(String text, String meta, String profile) {
+        add(text, text, meta, profile);
+    }
+
+    /** Records a finished dictation keeping the raw text for reprocessing. */
+    public synchronized void add(String text, String raw, String meta, String profile) {
         if (text == null || text.trim().isEmpty()) {
             return;
         }
@@ -49,6 +61,7 @@ public final class HistoryStore {
             JSONObject o = new JSONObject();
             o.put("t", System.currentTimeMillis());
             o.put("text", text.trim());
+            o.put("raw", raw == null ? text.trim() : raw.trim());
             o.put("meta", meta == null ? "" : meta);
             o.put("profile", profile == null ? "" : profile);
             try (FileOutputStream os = new FileOutputStream(file, true)) {
@@ -81,7 +94,8 @@ public final class HistoryStore {
                 try {
                     JSONObject o = new JSONObject(line);
                     out.add(new Entry(o.optLong("t", 0), o.optString("text", ""),
-                            o.optString("meta", ""), o.optString("profile", "")));
+                            o.optString("raw", ""), o.optString("meta", ""),
+                            o.optString("profile", "")));
                 } catch (Throwable ignored) {
                 }
             }
@@ -94,6 +108,32 @@ public final class HistoryStore {
     public String lastText() {
         List<Entry> list = list();
         return list.isEmpty() ? "" : list.get(0).text;
+    }
+
+    /** Deletes the entry at a newest-first index (history screen). */
+    public synchronized void delete(int newestFirstIndex) {
+        List<Entry> list = list();
+        if (newestFirstIndex < 0 || newestFirstIndex >= list.size()) {
+            return;
+        }
+        list.remove(newestFirstIndex);
+        Collections.reverse(list);
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (Entry e : list) {
+                JSONObject o = new JSONObject();
+                o.put("t", e.at);
+                o.put("text", e.text);
+                o.put("raw", e.raw);
+                o.put("meta", e.meta);
+                o.put("profile", e.profile);
+                sb.append(o.toString()).append('\n');
+            }
+            try (FileOutputStream os = new FileOutputStream(file, false)) {
+                os.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public synchronized void clear() {
@@ -116,6 +156,7 @@ public final class HistoryStore {
                 JSONObject o = new JSONObject();
                 o.put("t", e.at);
                 o.put("text", e.text);
+                o.put("raw", e.raw);
                 o.put("meta", e.meta);
                 o.put("profile", e.profile);
                 sb.append(o.toString()).append('\n');

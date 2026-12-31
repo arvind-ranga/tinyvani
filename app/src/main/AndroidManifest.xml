@@ -151,6 +151,29 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false"
+            android:label="@string/history_title_screen" />
+
+        <activity
+            android:name=".ToolbarSettingsActivity"
+            android:exported="false"
+            android:label="@string/floating_toolbar" />
+
+        <!-- Home/lock-screen quick-record widget. -->
+        <receiver
+            android:name=".TinyVaniWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recorder_info" />
+        </receiver>
+
         <!-- Serves our own files as content:// for the share sheet. -->
         <provider
             android:name=".FileProvider"

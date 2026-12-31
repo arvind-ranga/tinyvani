@@ -25,6 +25,8 @@ import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.LinearLayout;
+import android.widget.Switch;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -80,7 +82,16 @@ public class MainActivity extends Activity {
     private Button keyboardView;
     private Button historyView;
     private Button profileEditView;
-    private Spinner profileView;
+    private Button tileView;
+    private Button modelView;
+    private Button toolbarSettingsView;
+    private Button diagView;
+    private LinearLayout modesListView;
+    private LinearLayout recentListView;
+    private Switch vibrationSwitch;
+    private Switch autoStartSwitch;
+    private Spinner insertModeView;
+    private Spinner historyKeepView;
     private ProgressBar progress;
     private TextView statusView;
     private TextView outView;
@@ -121,7 +132,16 @@ public class MainActivity extends Activity {
         keyboardView = findViewById(R.id.keyboardBtn);
         historyView = findViewById(R.id.historyBtn);
         profileEditView = findViewById(R.id.profileEditBtn);
-        profileView = findViewById(R.id.profile);
+        tileView = findViewById(R.id.tileBtn);
+        modelView = findViewById(R.id.modelBtn);
+        toolbarSettingsView = findViewById(R.id.toolbarSettingsBtn);
+        diagView = findViewById(R.id.diagBtn);
+        modesListView = findViewById(R.id.modesList);
+        recentListView = findViewById(R.id.recentList);
+        vibrationSwitch = findViewById(R.id.settingsVibration);
+        autoStartSwitch = findViewById(R.id.settingsAutoStart);
+        insertModeView = findViewById(R.id.insertMode);
+        historyKeepView = findViewById(R.id.historyKeep);
         progress = findViewById(R.id.prog);
         statusView = findViewById(R.id.status);
         outView = findViewById(R.id.out);
@@ -162,17 +182,15 @@ public class MainActivity extends Activity {
         subtitlesView.setOnClickListener(v -> startLiveSubtitles());
         toolbarView.setOnClickListener(v -> openAccessibilitySettings());
         keyboardView.setOnClickListener(v -> openImeSettings());
-        historyView.setOnClickListener(v -> showHistory());
-        profileEditView.setOnClickListener(v -> showProfileEditor());
-        profileView.setOnItemSelectedListener(new SimpleItemSelected() {
-            @Override
-            public void onItemSelected(int position) {
-                java.util.List<Profiles.Profile> all = new Profiles(MainActivity.this).all();
-                if (position >= 0 && position < all.size()) {
-                    new Profiles(MainActivity.this).setActive(all.get(position));
-                }
-            }
-        });
+        historyView.setOnClickListener(v ->
+                startActivity(new Intent(this, HistoryActivity.class)));
+        profileEditView.setOnClickListener(v -> showProfileEditor(null));
+        modelView.setOnClickListener(v -> showModelSheet());
+        tileView.setOnClickListener(v -> requestAddTile());
+        toolbarSettingsView.setOnClickListener(v ->
+                startActivity(new Intent(this, ToolbarSettingsActivity.class)));
+        diagView.setOnClickListener(v -> showDiagnostics());
+        initSettingsWidgets();
 
         packView.setOnItemSelectedListener(new SimpleItemSelected() {
             @Override
@@ -195,6 +213,8 @@ public class MainActivity extends Activity {
         }
 
         refreshProfiles();
+        refreshRecent();
+        maybeOnboard();
         updateButtons();
         offerRecovery();
         io.execute(() -> {
@@ -657,6 +677,18 @@ public class MainActivity extends Activity {
         }
         prefs.clearCrashState();
         setBusy(false, null);
+        if (!empty) {
+            refreshRecent();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (modesListView != null) {
+            refreshProfiles();
+            refreshRecent();
+        }
     }
 
     // --- share / view intake -------------------------------------------------
@@ -885,7 +917,16 @@ public class MainActivity extends Activity {
         check(missing, keyboardView, "keyboardBtn");
         check(missing, historyView, "historyBtn");
         check(missing, profileEditView, "profileEditBtn");
-        check(missing, profileView, "profile");
+        check(missing, modesListView, "modesList");
+        check(missing, recentListView, "recentList");
+        check(missing, tileView, "tileBtn");
+        check(missing, modelView, "modelBtn");
+        check(missing, vibrationSwitch, "settingsVibration");
+        check(missing, autoStartSwitch, "settingsAutoStart");
+        check(missing, insertModeView, "insertMode");
+        check(missing, historyKeepView, "historyKeep");
+        check(missing, toolbarSettingsView, "toolbarSettingsBtn");
+        check(missing, diagView, "diagBtn");
         if (!missing.isEmpty()) {
             String what = "layout is missing views: " + TextUtils.join(", ", missing);
             ModelStore.log(this, what);
@@ -1053,29 +1094,364 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Builds the Whisperian-style mode cards (tap to activate, copy, edit). */
     private void refreshProfiles() {
-        if (profileView == null) {
+        if (modesListView == null) {
             return;
         }
+        modesListView.removeAllViews();
         Profiles profiles = new Profiles(this);
         java.util.List<Profiles.Profile> all = profiles.all();
-        java.util.List<String> names = new ArrayList<>();
-        int activePos = 0;
         String activeId = profiles.active().id;
-        for (int i = 0; i < all.size(); i++) {
-            names.add(all.get(i).name);
-            if (all.get(i).id.equals(activeId)) {
-                activePos = i;
+        int pad = dp(16);
+        for (Profiles.Profile profile : all) {
+            boolean isActive = profile.id.equals(activeId);
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setBackgroundResource(R.drawable.bg_card);
+            card.setPadding(pad, pad, pad, pad);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cardLp.setMargins(0, dp(4), 0, dp(4));
+            card.setLayoutParams(cardLp);
+            if (isActive) {
+                card.setBackgroundResource(R.drawable.bg_secondary);
             }
+            card.setOnClickListener(v -> {
+                profiles.setActive(profile);
+                refreshProfiles();
+                Toast.makeText(this, profile.name + " active", Toast.LENGTH_SHORT).show();
+            });
+
+            TextView grip = new TextView(this);
+            grip.setText("⋮⋮");
+            grip.setTextColor(0xFF7A7268);
+            grip.setPadding(0, 0, dp(10), 0);
+            card.addView(grip, LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            card.addView(texts, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView name = new TextView(this);
+            name.setText(profile.name + (isActive ? "  ·  Active" : ""));
+            name.setTextSize(16);
+            name.setTypeface(null, android.graphics.Typeface.BOLD);
+            name.setTextColor(0xFF2B2825);
+            texts.addView(name, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+
+            TextView engine = new TextView(this);
+            String packLabel = profile.packName == null || profile.packName.isEmpty()
+                    ? "tinyasr pack" : profile.packName;
+            engine.setText("🎙 " + packLabel + " · " + profile.lang);
+            engine.setTextSize(13);
+            engine.setTextColor(0xFF2B2825);
+            texts.addView(engine, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+
+            TextView post = new TextView(this);
+            post.setText("✨ " + postLabel(profile));
+            post.setTextSize(13);
+            post.setTextColor(0xFF7A7268);
+            texts.addView(post, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+
+            Button duplicate = new Button(this);
+            duplicate.setText("⧉");
+            duplicate.setAllCaps(false);
+            duplicate.setBackgroundResource(R.drawable.bg_chip);
+            duplicate.setTextColor(0xFF2B2825);
+            duplicate.setOnClickListener(v -> {
+                Profiles.Profile copy = cloneProfile(profile);
+                profiles.upsert(copy);
+                refreshProfiles();
+                Toast.makeText(this, "Copied mode", Toast.LENGTH_SHORT).show();
+            });
+            card.addView(duplicate, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+            Button edit = new Button(this);
+            edit.setText("✎");
+            edit.setAllCaps(false);
+            edit.setTextColor(0xFFFFFFFF);
+            edit.setBackgroundResource(R.drawable.bg_primary);
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(48), dp(44));
+            editLp.setMargins(dp(8), 0, 0, 0);
+            edit.setOnClickListener(v -> showProfileEditor(profile));
+            card.addView(edit, editLp);
+
+            modesListView.addView(card);
         }
-        profileView.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, names));
-        profileView.setSelection(activePos);
     }
 
-    private void showProfileEditor() {
+    private static String postLabel(Profiles.Profile p) {
+        if (Profiles.POST_NONE.equals(p.postMode)) {
+            return "Off";
+        }
+        if (Profiles.POST_REGEX.equals(p.postMode) || !p.usesNetwork()) {
+            return "Local cleanup";
+        }
+        String model = p.model == null || p.model.isEmpty() ? "AI" : p.model;
+        return model;
+    }
+
+    private static Profiles.Profile cloneProfile(Profiles.Profile src) {
+        Profiles.Profile copy = new Profiles.Profile();
+        copy.name = src.name + " copy";
+        copy.packName = src.packName;
+        copy.lang = src.lang;
+        copy.postMode = src.postMode;
+        copy.endpoint = src.endpoint;
+        copy.model = src.model;
+        copy.apiKey = src.apiKey;
+        copy.prompt = src.prompt;
+        copy.trailingSpace = src.trailingSpace;
+        copy.autoSend = src.autoSend;
+        copy.replacements = src.replacements;
+        return copy;
+    }
+
+    private void refreshRecent() {
+        if (recentListView == null) {
+            return;
+        }
+        recentListView.removeAllViews();
+        java.util.List<HistoryStore.Entry> entries = new HistoryStore(this).list();
+        int shown = 0;
+        for (HistoryStore.Entry e : entries) {
+            if (shown++ >= 5) {
+                break;
+            }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_card);
+            int pad = dp(14);
+            card.setPadding(pad, pad, pad, pad);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            card.setLayoutParams(lp);
+            TextView text = new TextView(this);
+            text.setText(e.text);
+            text.setTextSize(14);
+            text.setTextColor(0xFF2B2825);
+            text.setMaxLines(2);
+            card.addView(text, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            TextView meta = new TextView(this);
+            meta.setText((e.profile.isEmpty() ? "TinyVani" : e.profile)
+                    + " · " + new java.text.SimpleDateFormat("hh:mm a", Locale.US).format(new java.util.Date(e.at)));
+            meta.setTextSize(11);
+            meta.setTextColor(0xFF7A7268);
+            card.addView(meta, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            final String fullText = e.text;
+            card.setOnClickListener(v -> {
+                outView.setText(fullText);
+                prefs.setLastResult(fullText, "history");
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("TinyVani transcription", fullText));
+                toast(R.string.copied);
+            });
+            recentListView.addView(card);
+        }
+        if (shown == 0) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.history_empty);
+            empty.setTextColor(0xFF7A7268);
+            empty.setTextSize(13);
+            recentListView.addView(empty, LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void initSettingsWidgets() {
+        AppSettings settings = new AppSettings(this);
+        vibrationSwitch.setChecked(settings.vibration());
+        vibrationSwitch.setOnCheckedChangeListener((b, on) -> settings.setVibration(on));
+        autoStartSwitch.setChecked(settings.imeAutoStart());
+        autoStartSwitch.setOnCheckedChangeListener((b, on) -> settings.setImeAutoStart(on));
+
+        String[] insertLabels = {"Direct — insert at cursor (ACTION_SET_TEXT)",
+                "Prime — clipboard + paste", "Clipboard only"};
+        String[] insertValues = {AppSettings.INSERT_DIRECT, AppSettings.INSERT_PRIME,
+                AppSettings.INSERT_CLIPBOARD};
+        insertModeView.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, insertLabels));
+        int pos = 0;
+        for (int i = 0; i < insertValues.length; i++) {
+            if (insertValues[i].equals(settings.insertMode())) {
+                pos = i;
+            }
+        }
+        insertModeView.setSelection(pos);
+        insertModeView.setOnItemSelectedListener(new SimpleItemSelected() {
+            @Override
+            public void onItemSelected(int position) {
+                if (position >= 0 && position < insertValues.length) {
+                    settings.setInsertMode(insertValues[position]);
+                }
+            }
+        });
+
+        String[] keepLabels = {"50", "200", "500", "1000"};
+        int[] keepValues = {50, 200, 500, 1000};
+        historyKeepView.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, keepLabels));
+        int keepPos = 1;
+        for (int i = 0; i < keepValues.length; i++) {
+            if (keepValues[i] == settings.historyKeep()) {
+                keepPos = i;
+            }
+        }
+        historyKeepView.setSelection(keepPos);
+        historyKeepView.setOnItemSelectedListener(new SimpleItemSelected() {
+            @Override
+            public void onItemSelected(int position) {
+                if (position >= 0 && position < keepValues.length) {
+                    settings.setHistoryKeep(keepValues[position]);
+                }
+            }
+        });
+    }
+
+    private void maybeOnboard() {
+        AppSettings settings = new AppSettings(this);
+        if (settings.onboarded()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.onboarding_title)
+                .setMessage("TinyVani can type for you in three ways:\n\n"
+                        + "• Floating toolbar — a bubble over any text field (Accessibility)\n"
+                        + "• Voice keyboard — speak instead of typing (IME)\n"
+                        + "• Quick Settings tile — dictate from anywhere\n\n"
+                        + "All transcription runs on-device with the TinyASR engine.")
+                .setPositiveButton(R.string.floating_toolbar, (d, w) -> {
+                    settings.setOnboarded();
+                    openAccessibilitySettings();
+                })
+                .setNeutralButton(R.string.voice_keyboard, (d, w) -> {
+                    settings.setOnboarded();
+                    openImeSettings();
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> settings.setOnboarded())
+                .show();
+    }
+
+    private void showModelSheet() {
+        java.util.List<File> packs = ModelStore.packs(this);
+        if (packs.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.transcription_model)
+                    .setMessage(R.string.status_no_models)
+                    .setPositiveButton(R.string.import_models, (d, w) -> importModels())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        String remembered = prefs.selectedPack();
+        java.util.List<String> labels = new ArrayList<>();
+        for (File f : packs) {
+            String check = remembered != null && remembered.equals(f.getName()) ? "  ✓" : "";
+            labels.add(f.getName() + "  (" + String.format(Locale.US, "%.1f MB", f.length() / 1048576.0) + ")" + check);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.transcription_model)
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    packView.setSelection(which);
+                    prefs.setSelectedPack(packs.get(which).getName());
+                    Toast.makeText(this, packs.get(which).getName(), Toast.LENGTH_SHORT).show();
+                })
+                .setNeutralButton(R.string.import_models, (d, w) -> importModels())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void requestAddTile() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                android.app.StatusBarManager sbm = (android.app.StatusBarManager)
+                        getSystemService(Context.STATUS_BAR_SERVICE);
+                if (sbm != null) {
+                    sbm.requestAddTileService(
+                            new android.content.ComponentName(this, QuickTileService.class),
+                            getString(R.string.tile_label),
+                            android.graphics.drawable.Icon.createWithResource(
+                                    this, R.drawable.ic_tinyasr),
+                            getMainExecutor(),
+                            result -> toast(R.string.tile_hint));
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // fall through to the hint
+            }
+        }
+        toast(R.string.tile_hint);
+    }
+
+    private void showDiagnostics() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Transcription model: ").append(ModelStore.describe(this)).append("\n\n");
+        sb.append("Microphone: ")
+                .append(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED ? "granted" : "DENIED")
+                .append("\n");
+        String a11y = "";
+        try {
+            a11y = Settings.Secure.getString(getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        } catch (Throwable ignored) {
+        }
+        sb.append("Floating toolbar (Accessibility): ")
+                .append(a11y != null && a11y.contains(getPackageName()) ? "enabled ✓" : "not enabled")
+                .append("\n");
+        String ime = "";
+        try {
+            ime = Settings.Secure.getString(getContentResolver(),
+                    Settings.Secure.DEFAULT_INPUT_METHOD);
+        } catch (Throwable ignored) {
+        }
+        sb.append("Voice keyboard: ")
+                .append(ime != null && ime.contains(getPackageName()) ? "selected ✓" : "not selected")
+                .append("\n");
+        sb.append("Overlay (subtitles): ")
+                .append(Settings.canDrawOverlays(this) ? "allowed ✓" : "not allowed")
+                .append("\n");
+        sb.append("Speech engine: ")
+                .append(isDefaultSpeechEngine() ? "TinyVani ✓" : "another engine")
+                .append("\n");
+        sb.append("Quick Settings tile: add via “Edit tiles”").append("\n");
+        sb.append("Insert mode: ").append(new AppSettings(this).insertMode()).append("\n");
+        sb.append("Active mode: ").append(new Profiles(this).active().name);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.diagnostics)
+                .setMessage(sb.toString())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private boolean isDefaultSpeechEngine() {
+        try {
+            Intent intent = new Intent(android.speech.RecognitionService.SERVICE_INTERFACE);
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveService(intent, 0);
+            return ri != null && ri.serviceInfo != null
+                    && getPackageName().equals(ri.serviceInfo.packageName);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void showProfileEditor(Profiles.Profile target) {
         Profiles profiles = new Profiles(this);
-        Profiles.Profile current = profiles.active();
+        Profiles.Profile current = target == null ? profiles.active() : target;
         android.widget.LinearLayout form = new android.widget.LinearLayout(this);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -1087,6 +1463,9 @@ public class MainActivity extends Activity {
         android.widget.EditText model = field(form, "AI model", current.model);
         android.widget.EditText key = field(form, "API key (optional, on-device only)", current.apiKey);
         android.widget.EditText prompt = field(form, "Post-processing prompt", current.prompt);
+        android.widget.EditText replacements = field(form, "Text replacements (find => replace)", current.replacements);
+        replacements.setSingleLine(false);
+        replacements.setMinLines(2);
         android.widget.CheckBox trailing = new android.widget.CheckBox(this);
         trailing.setText("Add a trailing space after dictation");
         trailing.setChecked(current.trailingSpace);
@@ -1100,6 +1479,17 @@ public class MainActivity extends Activity {
         aiOn.setChecked(Profiles.POST_OPENAI.equals(current.postMode)
                 || Profiles.POST_GEMINI.equals(current.postMode));
         form.addView(aiOn);
+        LinearLayout pickRow = new LinearLayout(this);
+        pickRow.setOrientation(LinearLayout.HORIZONTAL);
+        form.addView(pickRow);
+        Button promptLib = new Button(this);
+        promptLib.setText(R.string.prompt_library);
+        promptLib.setOnClickListener(v -> showPromptLibrary(prompt));
+        pickRow.addView(promptLib, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button providers = new Button(this);
+        providers.setText(R.string.providers);
+        providers.setOnClickListener(v -> showProviders(endpoint, model, aiOn));
+        pickRow.addView(providers, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(form);
@@ -1115,6 +1505,7 @@ public class MainActivity extends Activity {
                     current.model = textOf(model, "");
                     current.apiKey = textOf(key, "");
                     current.prompt = textOf(prompt, "");
+                    current.replacements = replacements.getText().toString().trim();
                     current.trailingSpace = trailing.isChecked();
                     current.autoSend = autoSend.isChecked();
                     if (!aiOn.isChecked()) {
@@ -1134,7 +1525,7 @@ public class MainActivity extends Activity {
                     profiles.upsert(tpl);
                     profiles.setActive(tpl);
                     refreshProfiles();
-                    showProfileEditor();
+                    showProfileEditor(tpl);
                 })
                 .show();
     }
@@ -1153,31 +1544,31 @@ public class MainActivity extends Activity {
         return s.isEmpty() ? fallback : s;
     }
 
-    private void showHistory() {
-        java.util.List<HistoryStore.Entry> entries = new HistoryStore(this).list();
-        if (entries.isEmpty()) {
-            toast(R.string.history_empty);
-            return;
-        }
-        java.util.List<String> labels = new ArrayList<>();
-        for (HistoryStore.Entry e : entries) {
-            String head = e.text.length() > 72 ? e.text.substring(0, 72) + "…" : e.text;
-            labels.add(head + (e.profile.isEmpty() ? "" : "\n— " + e.profile));
+    private void showPromptLibrary(android.widget.EditText promptField) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.prompt_library)
+                .setItems(Profiles.PROMPT_LIBRARY, (d, which) -> {
+                    promptField.setText(Profiles.PROMPT_LIBRARY[which]);
+                    promptField.setSelection(promptField.getText().length());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showProviders(android.widget.EditText endpointField,
+                               android.widget.EditText modelField,
+                               android.widget.CheckBox aiOn) {
+        String[] names = new String[Profiles.PROVIDERS.length];
+        for (int i = 0; i < Profiles.PROVIDERS.length; i++) {
+            names[i] = Profiles.PROVIDERS[i].name + "  ·  " + Profiles.PROVIDERS[i].tag;
         }
         new AlertDialog.Builder(this)
-                .setTitle(R.string.history_title)
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    String text = entries.get(which).text;
-                    ClipboardManager cm = (ClipboardManager)
-                            getSystemService(Context.CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(ClipData.newPlainText("TinyVani history", text));
-                    outView.setText(text);
-                    prefs.setLastResult(text, "history");
-                    toast(R.string.copied);
-                })
-                .setNeutralButton(R.string.clear_history, (d, w) -> {
-                    new HistoryStore(this).clear();
-                    toast(R.string.history_cleared);
+                .setTitle(R.string.providers)
+                .setItems(names, (d, which) -> {
+                    Profiles.Provider p = Profiles.PROVIDERS[which];
+                    endpointField.setText(p.endpoint);
+                    modelField.setText(p.model);
+                    aiOn.setChecked(true);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

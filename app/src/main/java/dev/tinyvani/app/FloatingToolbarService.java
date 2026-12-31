@@ -16,29 +16,42 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 /**
- * Whisperian-style floating toolbar: a small draggable, resizable bubble an
- * AccessibilityService draws over any app while a text field is focused.
+ * Whisperian-style floating toolbar: a cream pill an AccessibilityService
+ * draws over any app while a text field is focused.
  *
- * Buttons: record (tap to toggle, hold to talk), profile cycle, paste last,
- * switch keyboard, snooze. Live partials show in the bubble; the finished
- * text is inserted with {@link TextInjector} (ACTION_SET_TEXT at the cursor,
- * clipboard-paste and clipboard fallbacks).
+ * Top row: profile chips (tap to switch mode). Below: live preview, then
+ * controls — record (tap to toggle, hold to talk), pause/resume, cancel,
+ * paste-last, keyboard switch, snooze. Drag the handle to move, the corner
+ * grip to resize, long-press the handle for appearance; appearance itself
+ * (height/width/opacity/direction, always-show, lock screen) lives in
+ * ToolbarSettingsActivity. Text is inserted at the cursor
+ * (ACTION_SET_TEXT, with paste/clipboard fallbacks) via TextInjector.
  */
 public class FloatingToolbarService extends AccessibilityService {
 
     private static final long SNOOZE_MS = 30 * 60 * 1000L;
     private static final long HOLD_MS = 350;
 
+    private static final int INK = Color.rgb(43, 40, 37);
+    private static final int PAPER = Color.rgb(255, 251, 244);
+    private static final int MUTED = Color.rgb(122, 114, 104);
+    private static final int LINE = Color.rgb(226, 216, 196);
+
     private WindowManager windows;
     private LinearLayout bar;
+    private LinearLayout chipsRow;
     private TextView preview;
     private Button micButton;
-    private Button profileButton;
+    private Button pauseButton;
+    private Button cancelButton;
     private WindowManager.LayoutParams layout;
     private boolean showing;
     private long micDownAt;
@@ -85,8 +98,13 @@ public class FloatingToolbarService extends AccessibilityService {
     // --- visibility ----------------------------------------------------------
 
     private void refreshVisibility() {
+        AppSettings settings = new AppSettings(this);
         if (System.currentTimeMillis() < prefs().getLong("snoozed_until", 0)) {
             hide();
+            return;
+        }
+        if (settings.toolbarAlwaysShow()) {
+            show();
             return;
         }
         AccessibilityNodeInfo editable = TextInjector.focusedEditable(this);
@@ -102,10 +120,12 @@ public class FloatingToolbarService extends AccessibilityService {
         if (showing || bar == null) {
             return;
         }
+        applyAppearance();
         try {
             windows.addView(bar, layout);
             showing = true;
-            profileButton.setText(shortProfile());
+            rebuildChips();
+            rebuildControls();
         } catch (Throwable t) {
             showing = false;
         }
@@ -122,55 +142,100 @@ public class FloatingToolbarService extends AccessibilityService {
         showing = false;
     }
 
+    /** Width/height/opacity/direction from settings, applied on every show. */
+    private void applyAppearance() {
+        AppSettings settings = new AppSettings(this);
+        layout.width = dp(settings.toolbarWidthDp());
+        bar.setAlpha(settings.toolbarAlpha() / 100f);
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        if (settings.toolbarLockScreen()) {
+            flags |= WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED;
+        }
+        layout.flags = flags;
+        if (!prefs().getBoolean("dragged", false)) {
+            int screenW = getResources().getDisplayMetrics().widthPixels;
+            layout.x = settings.toolbarFromRight()
+                    ? Math.max(0, screenW - layout.width - dp(12))
+                    : dp(12);
+        }
+    }
+
     // --- the bar -------------------------------------------------------------
 
     private void buildBar() {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(24, 28, 38));
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(1, Color.rgb(90, 100, 130));
+        bg.setColor(PAPER);
+        bg.setCornerRadius(dp(26));
+        bg.setStroke(1, LINE);
 
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackground(bg);
-        int pad = dp(8);
+        int pad = dp(10);
         bar.setPadding(pad, pad, pad, pad);
-        int alpha = new AppSettings(this).toolbarAlpha();
-        bar.setAlpha(alpha / 100f);
 
         TextView handle = new TextView(this);
-        handle.setText("⠿ TinyVani — drag · ⤡ corner resizes");
-        handle.setTextColor(Color.rgb(170, 180, 210));
+        handle.setText("⠿ TinyVani");
+        handle.setTextColor(MUTED);
         handle.setTextSize(11);
         handle.setGravity(Gravity.CENTER);
-        bar.addView(handle, new LinearLayout.LayoutParams(dp(260), dp(24)));
+        bar.addView(handle, new LinearLayout.LayoutParams(dp(290), dp(22)));
         attachDrag(handle, false);
 
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(this);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        chipsRow = new LinearLayout(this);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsScroll.addView(chipsRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        bar.addView(chipsScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         preview = new TextView(this);
-        preview.setTextColor(Color.WHITE);
+        preview.setTextColor(INK);
         preview.setTextSize(14);
         preview.setMaxLines(3);
         preview.setMinHeight(dp(20));
-        bar.addView(preview, new LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT));
+        preview.setPadding(dp(6), dp(4), dp(6), 0);
+        bar.addView(preview, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, 0);
         bar.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        micButton = barButton("🎙");
+        micButton = circleButton("🎙");
         micButton.setOnTouchListener((v, e) -> onMicTouch(e));
-        row.addView(micButton, weighted(1));
+        row.addView(micButton, new LinearLayout.LayoutParams(
+                dp(56), dp(new AppSettings(this).toolbarHeightDp())));
 
-        profileButton = barButton("Raw");
-        profileButton.setOnClickListener(v -> {
-            Profiles.Profile p = new Profiles(this).cycle();
-            profileButton.setText(shortProfile());
-            setStatus(p.name);
+        pauseButton = chipButton("⏸");
+        pauseButton.setOnClickListener(v -> {
+            DictationController c = DictationController.get(this);
+            if (c.isPaused()) {
+                c.resume();
+            } else {
+                c.pause();
+            }
+            rebuildControls();
         });
-        row.addView(profileButton, weighted(1));
+        row.addView(pauseButton, chipParams());
 
-        Button paste = barButton("Paste last");
+        cancelButton = chipButton("✕");
+        cancelButton.setOnClickListener(v -> {
+            DictationController.get(this).cancel();
+            setStatus("Cancelled");
+            rebuildControls();
+        });
+        row.addView(cancelButton, chipParams());
+
+        Button paste = chipButton("⧉");
+        paste.setTag("paste");
         paste.setOnClickListener(v -> {
             String last = new HistoryStore(this).lastText();
             if (last.isEmpty()) {
@@ -180,62 +245,135 @@ public class FloatingToolbarService extends AccessibilityService {
                 setStatus(TextInjector.insert(this, last));
             }
         });
-        row.addView(paste, weighted(1));
+        row.addView(paste, chipParams());
 
-        Button keys = barButton("⌨");
+        Button keys = chipButton("⌨");
+        keys.setTag("keys");
         keys.setOnClickListener(v -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) {
                 imm.showInputMethodPicker();
             }
         });
-        row.addView(keys, weighted(0.7f));
+        row.addView(keys, chipParams());
 
-        Button snooze = barButton("✕");
+        Button snooze = chipButton("🌙");
+        snooze.setTag("snooze");
         snooze.setOnClickListener(v -> {
-            prefs().edit().putLong("snoozed_until", System.currentTimeMillis() + SNOOZE_MS).apply();
+            prefs().edit().putLong("snoozed_until",
+                    System.currentTimeMillis() + SNOOZE_MS).apply();
             hide();
             Toast.makeText(this, "Toolbar snoozed for 30 minutes", Toast.LENGTH_SHORT).show();
         });
-        row.addView(snooze, weighted(0.7f));
+        row.addView(snooze, chipParams());
 
         TextView resize = new TextView(this);
         resize.setText("⤡");
-        resize.setTextColor(Color.rgb(170, 180, 210));
+        resize.setTextColor(MUTED);
         resize.setGravity(Gravity.END);
         bar.addView(resize, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(20)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(18)));
         attachDrag(resize, true);
 
         layout = new WindowManager.LayoutParams(
-                dp(280), WindowManager.LayoutParams.WRAP_CONTENT,
+                dp(290), WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         layout.gravity = Gravity.TOP | Gravity.START;
-        layout.x = prefs().getInt("x", dp(16));
+        layout.x = prefs().getInt("x", dp(12));
         layout.y = prefs().getInt("y", dp(220));
     }
 
-    private Button barButton(String label) {
+    private LinearLayout.LayoutParams chipParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        return lp;
+    }
+
+    private Button circleButton(String label) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(13);
+        b.setTextSize(17);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(52, 60, 86));
-        bg.setCornerRadius(dp(10));
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(INK);
         b.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(52));
+        lp.setMargins(0, 0, dp(4), 0);
+        b.setLayoutParams(lp);
         return b;
     }
 
-    private LinearLayout.LayoutParams weighted(float w) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), w);
-        lp.setMargins(dp(2), dp(4), dp(2), 0);
-        return lp;
+    private Button chipButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(INK);
+        b.setTextSize(14);
+        b.setBackgroundResource(R.drawable.bg_chip);
+        return b;
+    }
+
+    private void rebuildChips() {
+        if (chipsRow == null) {
+            return;
+        }
+        chipsRow.removeAllViews();
+        AppSettings settings = new AppSettings(this);
+        chipsRow.setVisibility(settings.toolbarCtlProfiles() ? View.VISIBLE : View.GONE);
+        if (!settings.toolbarCtlProfiles()) {
+            return;
+        }
+        Profiles profiles = new Profiles(this);
+        Profiles.Profile active = profiles.active();
+        List<Profiles.Profile> all = profiles.all();
+        for (Profiles.Profile p : all) {
+            Button chip = new Button(this);
+            chip.setText(p.name);
+            chip.setAllCaps(false);
+            chip.setTextSize(12);
+            boolean isActive = p.id.equals(active.id);
+            chip.setBackgroundResource(isActive ? R.drawable.bg_primary : R.drawable.bg_chip);
+            chip.setTextColor(isActive ? Color.WHITE : INK);
+            chip.setOnClickListener(v -> {
+                profiles.setActive(p);
+                rebuildChips();
+                setStatus(p.name);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+            lp.setMargins(dp(2), dp(2), dp(2), dp(4));
+            chipsRow.addView(chip, lp);
+        }
+    }
+
+    private void rebuildControls() {
+        AppSettings settings = new AppSettings(this);
+        DictationController controller = DictationController.get(this);
+        boolean active = controller.isActive();
+        boolean paused = controller.isPaused();
+        micButton.setText(active ? (paused ? "▶" : "⏹") : "🎙");
+        pauseButton.setVisibility(settings.toolbarCtlPause() && active ? View.VISIBLE : View.GONE);
+        pauseButton.setText(paused ? "▶" : "⏸");
+        cancelButton.setVisibility(settings.toolbarCtlCancel() && active ? View.VISIBLE : View.GONE);
+        LinearLayout row = (LinearLayout) bar.getChildAt(3);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            Object tag = child.getTag();
+            if ("paste".equals(tag)) {
+                child.setVisibility(settings.toolbarCtlPaste() ? View.VISIBLE : View.GONE);
+            } else if ("keys".equals(tag)) {
+                child.setVisibility(settings.toolbarCtlKeyboard() ? View.VISIBLE : View.GONE);
+            } else if ("snooze".equals(tag)) {
+                child.setVisibility(settings.toolbarCtlSnooze() ? View.VISIBLE : View.GONE);
+            }
+        }
     }
 
     private void attachDrag(View view, boolean resize) {
@@ -254,7 +392,7 @@ public class FloatingToolbarService extends AccessibilityService {
                     }
                     if (resize) {
                         int w = (int) (start[4] + (e.getRawX() - start[0]));
-                        layout.width = Math.max(dp(180), Math.min(dp(420), w));
+                        layout.width = Math.max(dp(200), Math.min(dp(420), w));
                     } else {
                         layout.x = (int) (start[2] + (e.getRawX() - start[0]));
                         layout.y = (int) (start[3] + (e.getRawY() - start[1]));
@@ -269,6 +407,7 @@ public class FloatingToolbarService extends AccessibilityService {
                             .putInt("x", layout.x)
                             .putInt("y", layout.y)
                             .putInt("w", layout.width)
+                            .putBoolean("dragged", true)
                             .apply();
                     return true;
                 default:
@@ -285,11 +424,10 @@ public class FloatingToolbarService extends AccessibilityService {
             case MotionEvent.ACTION_DOWN:
                 micDownAt = System.currentTimeMillis();
                 micHolding = false;
-                // Hold-to-talk arms after a short beat; a quick tap toggles on release.
                 ui.postDelayed(() -> {
                     if (micDownAt > 0 && !micHolding && controller.start(controllerListener)) {
                         micHolding = true;
-                        micButton.setText("⏹ hold…");
+                        rebuildControls();
                     }
                 }, HOLD_MS);
                 return true;
@@ -300,17 +438,15 @@ public class FloatingToolbarService extends AccessibilityService {
                 if (micHolding) {
                     micHolding = false;
                     controller.stop();
-                    micButton.setText("🎙");
                 } else if (held < HOLD_MS) {
                     if (controller.isActive()) {
                         controller.stop();
                     } else if (!controller.start(controllerListener)) {
                         setStatus("No model pack — import one in TinyVani");
-                    } else {
-                        micButton.setText("⏹");
                     }
                 }
                 micHolding = false;
+                rebuildControls();
                 return true;
             default:
                 return false;
@@ -321,23 +457,29 @@ public class FloatingToolbarService extends AccessibilityService {
         @Override
         public void onStarted(Profiles.Profile profile) {
             committedLive.setLength(0);
-            micButton.setText("⏹");
             setStatus("Listening — " + profile.name);
+            rebuildControls();
         }
 
         @Override
         public void onPartial(String committed, String partial) {
             committedLive.setLength(0);
             committedLive.append(committed);
-            String shown = committed.isEmpty() ? partial : (partial.isEmpty() ? committed : committed + " " + partial);
+            String shown = committed.isEmpty() ? partial
+                    : (partial.isEmpty() ? committed : committed + " " + partial);
             if (preview != null) {
                 preview.setText(shown);
             }
         }
 
         @Override
+        public void onPausedChange(boolean paused) {
+            setStatus(paused ? "Paused" : "Listening…");
+            rebuildControls();
+        }
+
+        @Override
         public void onFinal(String text, Profiles.Profile profile) {
-            micButton.setText("🎙");
             if (text != null && !text.isEmpty()) {
                 String add = profile != null && profile.trailingSpace ? text + " " : text;
                 String status = TextInjector.insert(FloatingToolbarService.this, add);
@@ -345,19 +487,15 @@ public class FloatingToolbarService extends AccessibilityService {
             } else {
                 setStatus("Nothing recognized");
             }
+            rebuildControls();
         }
 
         @Override
         public void onError(String message) {
-            micButton.setText("🎙");
             setStatus(message);
+            rebuildControls();
         }
     };
-
-    private String shortProfile() {
-        String name = new Profiles(this).active().name;
-        return name.length() > 12 ? name.substring(0, 12) + "…" : name;
-    }
 
     private void setStatus(String s) {
         if (preview != null) {

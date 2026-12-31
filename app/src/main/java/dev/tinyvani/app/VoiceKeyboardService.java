@@ -17,9 +17,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Voice keyboard (InputMethodService): a compact dictation panel that slides
- * up instead of a letter keyboard. Big mic button (tap to toggle, hold to
- * talk), profile button, paste-last, keyboard switcher and hide.
+ * Voice keyboard (InputMethodService), Whisperian-style: a cream panel with
+ * a preview card, a big dark circular mic button (tap to toggle, hold to
+ * talk), the active profile chip, paste-last, edit (delete previous word),
+ * keyboard switcher and hide. Auto-start recording on open is a setting.
  *
  * Finished text goes through the active profile, then into the editor with
  * InputConnection.commitText(); if the connection is gone it lands on the
@@ -28,6 +29,8 @@ import android.widget.TextView;
 public class VoiceKeyboardService extends android.inputmethodservice.InputMethodService {
 
     private static final long HOLD_MS = 350;
+    private static final int INK = Color.rgb(43, 40, 37);
+    private static final int PAPER = Color.rgb(250, 246, 240);
 
     private TextView preview;
     private Button micButton;
@@ -41,39 +44,60 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
     public View onCreateInputView() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(24, 28, 38));
-        root.setBackground(bg);
-        int pad = dp(10);
+        root.setBackgroundColor(PAPER);
+        int pad = dp(12);
         root.setPadding(pad, pad, pad, pad);
 
         preview = new TextView(this);
-        preview.setTextColor(Color.WHITE);
-        preview.setTextSize(15);
-        preview.setMinHeight(dp(24));
+        preview.setTextColor(INK);
+        preview.setTextSize(16);
+        preview.setMinHeight(dp(48));
         preview.setGravity(Gravity.CENTER_VERTICAL);
+        preview.setPadding(dp(14), dp(8), dp(14), dp(8));
+        preview.setBackgroundResource(R.drawable.bg_secondary);
         preview.setText("TinyVani voice keyboard");
         root.addView(preview, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, 0);
         root.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        micButton = keyButton("🎙  Speak");
+        micButton = new Button(this);
+        micButton.setText("🎙");
+        micButton.setAllCaps(false);
+        micButton.setTextColor(Color.WHITE);
+        micButton.setTextSize(22);
+        GradientDrawable oval = new GradientDrawable();
+        oval.setShape(GradientDrawable.OVAL);
+        oval.setColor(INK);
+        micButton.setBackground(oval);
         micButton.setOnTouchListener((v, e) -> onMicTouch(e));
-        row.addView(micButton, weighted(1.4f));
+        LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        micLp.setMargins(0, 0, dp(10), 0);
+        row.addView(micButton, micLp);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        row.addView(buttons, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         profileButton = keyButton(shortProfile());
         profileButton.setOnClickListener(v -> {
             Profiles.Profile p = new Profiles(this).cycle();
             profileButton.setText(shortProfile());
-            preview.setText("Profile: " + p.name);
+            preview.setText("Mode: " + p.name);
         });
-        row.addView(profileButton, weighted(1));
+        buttons.addView(profileButton, fullRow());
 
-        Button paste = keyButton("Paste last");
+        LinearLayout smallRow = new LinearLayout(this);
+        smallRow.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.addView(smallRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        Button paste = keyButton("⧉ Paste last");
         paste.setOnClickListener(v -> {
             String last = new HistoryStore(this).lastText();
             if (last.isEmpty()) {
@@ -84,18 +108,22 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
                 preview.setText("Pasted last transcription");
             }
         });
-        row.addView(paste, weighted(1));
+        smallRow.addView(paste, weighted(1));
+
+        Button edit = keyButton("⌫ Word");
+        edit.setOnClickListener(v -> deletePreviousWord());
+        smallRow.addView(edit, weighted(1));
 
         Button keys = keyButton("⌨");
         keys.setOnClickListener(v -> switchKeyboard());
-        row.addView(keys, weighted(0.6f));
+        smallRow.addView(keys, weighted(0.6f));
 
         Button hide = keyButton("⌄");
         hide.setOnClickListener(v -> {
             DictationController.get(this).stop();
             hideWindow();
         });
-        row.addView(hide, weighted(0.6f));
+        smallRow.addView(hide, weighted(0.6f));
 
         return root;
     }
@@ -148,7 +176,7 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
                     if (micDownAt > 0 && !micHolding && controller.start(listener)) {
                         micHolding = true;
                         if (micButton != null) {
-                            micButton.setText("⏹  Release to stop");
+                            micButton.setText("⏹");
                         }
                     }
                 }, HOLD_MS);
@@ -160,19 +188,17 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
                 if (micHolding) {
                     micHolding = false;
                     controller.stop();
-                    if (micButton != null) {
-                        micButton.setText("🎙  Speak");
-                    }
                 } else if (held < HOLD_MS) {
                     if (controller.isActive()) {
                         controller.stop();
-                    } else if (controller.start(listener)) {
-                        if (micButton != null) {
-                            micButton.setText("⏹  Listening…");
-                        }
+                    } else {
+                        controller.start(listener);
                     }
                 }
                 micHolding = false;
+                if (micButton != null && !controller.isActive()) {
+                    micButton.setText("🎙");
+                }
                 return true;
             default:
                 return false;
@@ -185,8 +211,8 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
             if (preview != null) {
                 preview.setText("Listening — " + profile.name);
             }
-            if (micButton != null && !micHolding) {
-                micButton.setText("⏹  Listening…");
+            if (micButton != null) {
+                micButton.setText("⏹");
             }
         }
 
@@ -201,9 +227,19 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
         }
 
         @Override
+        public void onPausedChange(boolean paused) {
+            if (micButton != null) {
+                micButton.setText(paused ? "▶" : "⏹");
+            }
+            if (preview != null) {
+                preview.setText(paused ? "Paused — tap 🎙 to resume" : "Listening…");
+            }
+        }
+
+        @Override
         public void onFinal(String text, Profiles.Profile profile) {
             if (micButton != null) {
-                micButton.setText("🎙  Speak");
+                micButton.setText("🎙");
             }
             if (text == null || text.isEmpty()) {
                 if (preview != null) {
@@ -224,7 +260,7 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
         @Override
         public void onError(String message) {
             if (micButton != null) {
-                micButton.setText("🎙  Speak");
+                micButton.setText("🎙");
             }
             if (preview != null) {
                 preview.setText(message);
@@ -232,7 +268,7 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
         }
     };
 
-    // --- insertion -----------------------------------------------------------
+    // --- insertion / editing ---------------------------------------------------
 
     private void insertText(String text) {
         InputConnection ic = getCurrentInputConnection();
@@ -252,6 +288,28 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
                 preview.setText("Editor gone — copied to clipboard");
             }
         }
+    }
+
+    /** The ⌫ Word button: deletes the word before the cursor. */
+    private void deletePreviousWord() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) {
+            return;
+        }
+        CharSequence before = ic.getTextBeforeCursor(64, 0);
+        if (before == null || before.length() == 0) {
+            return;
+        }
+        String s = before.toString();
+        int end = s.length();
+        while (end > 0 && Character.isWhitespace(s.charAt(end - 1))) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && !Character.isWhitespace(s.charAt(start - 1))) {
+            start--;
+        }
+        ic.deleteSurroundingText(s.length() - start, 0);
     }
 
     private void sendEnter() {
@@ -280,24 +338,28 @@ public class VoiceKeyboardService extends android.inputmethodservice.InputMethod
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(INK);
         b.setTextSize(14);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(52, 60, 86));
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
+        b.setBackgroundResource(R.drawable.bg_chip);
         return b;
     }
 
+    private LinearLayout.LayoutParams fullRow() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+        lp.setMargins(0, 0, 0, dp(8));
+        return lp;
+    }
+
     private LinearLayout.LayoutParams weighted(float w) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(56), w);
-        lp.setMargins(dp(3), dp(6), dp(3), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), w);
+        lp.setMargins(dp(3), 0, dp(3), 0);
         return lp;
     }
 
     private String shortProfile() {
         String name = new Profiles(this).active().name;
-        return name.length() > 14 ? name.substring(0, 14) + "…" : name;
+        return name.length() > 22 ? name.substring(0, 22) + "…" : name;
     }
 
     private int dp(int v) {

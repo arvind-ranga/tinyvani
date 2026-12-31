@@ -37,6 +37,8 @@ public final class Profiles {
         public boolean trailingSpace = true;
         /** IME/toolbar: press Enter after inserting. */
         public boolean autoSend = false;
+        /** Local find => replace rules, one per line (';' also separates). */
+        public String replacements = "";
 
         public boolean usesNetwork() {
             return (POST_OPENAI.equals(postMode) || POST_GEMINI.equals(postMode))
@@ -56,6 +58,7 @@ public final class Profiles {
             o.put("prompt", prompt);
             o.put("trailing", trailingSpace);
             o.put("send", autoSend);
+            o.put("rules", replacements);
             return o;
         }
 
@@ -72,6 +75,7 @@ public final class Profiles {
             p.prompt = o.optString("prompt", "");
             p.trailingSpace = o.optBoolean("trailing", true);
             p.autoSend = o.optBoolean("send", false);
+            p.replacements = o.optString("rules", "");
             return p;
         }
     }
@@ -231,4 +235,56 @@ public final class Profiles {
         p.prompt = "Improve punctuation and casing. Don't paraphrase. Return only the cleaned text.";
         return p;
     }
+
+    // --- prompt library & provider presets (Whisperian-style) ----------------
+
+    /** Built-in post-processing prompts the user can pick from. */
+    public static final String[] PROMPT_LIBRARY = {
+            "Improve punctuation and casing. Don't paraphrase.",
+            "Fix obvious transcription mistakes, but do not change the meaning.",
+            "Keep the output verbatim. Preserve filler words and self-corrections for context.",
+            "Remove filler words (um, uh, er), but keep the original tone and meaning.",
+            "Turn this into a clean, friendly email with a short greeting and sign-off.",
+            "Rewrite as a concise Slack/Teams message. Keep it direct.",
+            "Turn this into tidy meeting notes: short sentences, one idea per line.",
+            "Clean up Hinglish: keep Hindi in Devanagari and English words as spoken. Fix punctuation and casing only. Don't translate or paraphrase.",
+    };
+
+    public static final class Provider {
+        public final String name;
+        public final String endpoint;
+        public final String model;
+        public final String mode;
+        public final String tag;
+
+        Provider(String name, String endpoint, String model, String mode, String tag) {
+            this.name = name;
+            this.endpoint = endpoint;
+            this.model = model;
+            this.mode = mode;
+            this.tag = tag;
+        }
+    }
+
+    /** OpenAI-compatible post-processing presets (bring your own key). */
+    public static final Provider[] PROVIDERS = {
+            new Provider("Groq",
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    "llama-3.3-70b-versatile", POST_OPENAI, "Post-processing"),
+            new Provider("OpenAI",
+                    "https://api.openai.com/v1/chat/completions",
+                    "gpt-4o-mini", POST_OPENAI, "Post-processing"),
+            new Provider("Gemini",
+                    "",
+                    "gemini-2.0-flash", POST_GEMINI, "Post-processing"),
+            new Provider("Cerebras",
+                    "https://api.cerebras.ai/v1/chat/completions",
+                    "llama-3.3-70b", POST_OPENAI, "Post-processing"),
+            new Provider("OpenRouter",
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    "openai/gpt-4o-mini", POST_OPENAI, "Post-processing"),
+            new Provider("Custom (OpenAI-compatible)",
+                    "https://api.openai.com/v1/chat/completions",
+                    "gpt-4o-mini", POST_OPENAI, "Post-processing"),
+    };
 }

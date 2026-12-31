@@ -1,34 +1,50 @@
-## TinyVani v3.0.0 — first public test build
+## TinyVani v3.1.0 — Whisperian-style UI & functions
 
-Offline dictation everywhere, powered by the TinyASR Zipformer RNN-T engine.
-Nothing is uploaded; models run entirely on-device.
+This release rebuilds the interface around Whisperian's actual screens
+(evidence: its Play Store screenshots + the app binary's resources) and
+adds the functions that were missing. Still 100% on-device TinyASR; the
+AI post-processing step remains opt-in with your own key.
 
-### Download
+### New screens & flows
 
-- **`tinyvani-full.apk`** (~73 MB) — bundles English/Farsi + English/Russian/Ukrainian packs and Silero VAD. Install and dictate. Best for a first check.
-- **`tinyvani-core.apk`** (~1 MB) — engine only. Import your own `*.tzf` packs (e.g. `hi-mr-ur.tzf`, `en.tzf`) plus `silero_vad.onnx` via **Import models**.
+- **Modes list** on Home — profile cards like Whisperian's mode switcher:
+  drag grip, name (+ Active badge), 🎙 pack/language line, ✨ post-processing
+  line, duplicate ⧉ and edit ✎. Tap a card to make it active.
+- **Transcription model sheet** — installed `.tzf` packs with sizes and a ✓
+  on the active pack; tap to switch (one pack resident, as always), import
+  right from the sheet.
+- **Transcriptions (history)** — search, "Failed only" filter, grouped
+  Today/Earlier cards with Copy / Reprocess / Delete. Reprocess opens
+  Transcription Details with a "Run post-processing" pill that re-runs the
+  active profile over the raw text.
+- **Edit profile** — Whisperian-style rows plus a **prompt library**
+  (verbatim, remove fillers, punctuation & casing, email, Slack/Teams,
+  Hinglish…), **AI provider presets** (Groq, OpenAI, Gemini, Cerebras,
+  OpenRouter, custom) and local **text replacement rules**
+  (`find => replace`, applied before any AI step).
+- **Floating toolbar settings** — Always show, lock-screen toggle,
+  Height/Width/Opacity sliders, Left/Right direction, and per-control
+  toggles (profile chips, paste-last, pause, cancel, keyboard, snooze).
+- **Diagnostics** — one-screen status: model/VAD, mic permission,
+  accessibility, IME, overlay, speech engine, tile, insert mode.
+- **Onboarding** — first-run explainer for toolbar / keyboard / tile.
 
-Both are **debug-signed test builds** so they install directly (arm64-v8a, Android 8+). They are not Play Store signed releases.
+### Toolbar & keyboard upgrades
 
-### What's in it
+- Cream-pill floating toolbar with **profile chips**, live preview,
+  circular mic (tap/hold), **pause/resume**, **cancel**, paste-last,
+  keyboard switch, snooze; remembers position/size.
+- Cream voice keyboard with big circular mic, mode chip, paste-last and a
+  new **⌫ Word** edit button (deletes the previous word).
+- Vibration patterns: tick on start, double-tick on stop, long buzz on
+  error/nothing recognized.
+- Failed dictations are recorded in history (see "Failed only").
+- **Home/lock-screen widget** — tap to dictate from the launcher.
 
-- Floating toolbar over any text field (Accessibility): drag/resize, tap-or-hold mic, profile cycle, paste-last, keyboard switch, snooze
-- Voice keyboard (IME) with auto-start option
-- Live subtitles for device audio (Android 10+): MediaProjection capture into the streaming engine, draggable caption overlay
-- Quick Settings tile dictation → clipboard + history
-- Workflow profiles: Raw / Clean punctuation / Hinglish / Meeting notes + custom, with optional BYO-key AI post-processing (Groq/OpenAI/Gemini), offline regex fallback by default
-- Crash-tolerant recording buffer with recovery prompt, transcription history
-- Send transcript/audio to Telegram; share-in audio/video transcription; system speech-engine service
+### Downloads (debug-signed test builds, Android 8+, arm64)
 
-### Try it
+- `tinyvani-full.apk` — bundled packs, install and go.
+- `tinyvani-core.apk` — import your own `.tzf` + `silero_vad.onnx`.
 
-1. Install **full**, grant microphone.
-2. Record a note or tap **Live**.
-3. Enable **Floating toolbar (Accessibility)** and **Voice keyboard** from the in-app buttons, then dictate into any app (try Telegram).
-4. Tap **Live subtitles**, play a video, watch captions.
-
-### Known limits of this test build
-
-- `tinylid.bin` imports but is not wired into the JNI bridge yet.
-- No home-screen widget yet; auto language detection depends on the pack.
-- Please report what breaks (use Copy log in the app) — crashes enter safe mode rather than boot-looping.
+Known limits remain: `tinylid.bin` not yet wired into JNI; provider list
+covers post-processing only (transcription is always the on-device engine).

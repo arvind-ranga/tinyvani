@@ -94,3 +94,29 @@ The widget (Glance) surface is the one Whisperian feature not yet reimplemented.
 2. One resident `.tzf` pack; freed before another loads.
 3. `Prefs.markInflight()` (`commit()`) before native work → safe mode, not boot loops.
 4. All engine audio: 16 kHz, mono, f32 in [-1, 1], 100 ms chunks.
+
+## v3.1.0 — Whisperian UI/function parity pass
+
+Evidence base expanded with Whisperian's Play Store screenshots (Local AI
+speech models sheet, Switch modes, Edit profile, Floating toolbar settings,
+Transcription Details/reprocess, API providers, Browse transcriptions) and
+re-implemented clean-room in Views:
+
+- Cream/charcoal design system (`colors.xml`, `bg_*` drawables, serif titles).
+- Home = mode cards (activate/duplicate/edit), big dictate pill, system
+  integration card, result card, recent history, dictation settings
+  (vibration, IME auto-start, insert mode, history keep), models card.
+- `HistoryActivity` (search, Failed-only, day grouping, copy/reprocess/delete,
+  details with Run post-processing over stored raw text).
+- `ToolbarSettingsActivity` (always-show, lock screen, height/width/opacity
+  sliders, direction, per-control toggles) feeding `FloatingToolbarService`.
+- Floating toolbar: profile chips, pause/resume + cancel mid-dictation
+  (`DictationController.pause/resume`), cream pill styling.
+- Voice keyboard: cream panel, circular mic, ⌫ Word edit button.
+- Profile editor: prompt library (`Profiles.PROMPT_LIBRARY`), provider
+  presets (`Profiles.PROVIDERS`), text replacement rules
+  (`PostProcessor.applyReplacements`, stored per profile).
+- Diagnostics dialog, first-run onboarding, model-selection sheet,
+  QS-tile add request (API 33+), home-screen widget
+  (`TinyVaniWidgetProvider`), failed-dictation history entries,
+  vibration patterns (`Haptics.start/stop/error`).

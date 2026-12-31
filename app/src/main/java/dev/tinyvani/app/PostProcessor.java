@@ -29,9 +29,11 @@ public final class PostProcessor {
         if (raw == null || raw.trim().isEmpty()) {
             return "";
         }
+        String replaced = applyReplacements(profile == null ? "" : profile.replacements, raw);
         if (profile == null || Profiles.POST_NONE.equals(profile.postMode)) {
-            return raw.trim();
+            return replaced.trim();
         }
+        raw = replaced;
         if (Profiles.POST_REGEX.equals(profile.postMode) || !profile.usesNetwork()) {
             return regex(raw);
         }
@@ -46,6 +48,33 @@ public final class PostProcessor {
             Log.w("tinyvani", "post-processing failed, using local cleanup", t);
         }
         return regex(raw);
+    }
+
+    /** Local find => replace rules (';' or newline separated), applied first. */
+    public static String applyReplacements(String rules, String text) {
+        if (rules == null || rules.trim().isEmpty() || text == null) {
+            return text == null ? "" : text;
+        }
+        String out = text;
+        for (String part : rules.split("[;\\n]")) {
+            String rule = part.trim();
+            if (rule.isEmpty()) {
+                continue;
+            }
+            int arrow = rule.indexOf("=>");
+            if (arrow < 0) {
+                arrow = rule.indexOf("->");
+            }
+            if (arrow < 0) {
+                continue;
+            }
+            String from = rule.substring(0, arrow).trim();
+            String to = rule.substring(arrow + 2).trim();
+            if (!from.isEmpty()) {
+                out = out.replace(from, to);
+            }
+        }
+        return out;
     }
 
     /** Conservative offline cleanup: spacing, sentence casing, final full stop. */

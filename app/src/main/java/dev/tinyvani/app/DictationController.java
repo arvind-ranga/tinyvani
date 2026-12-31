@@ -29,6 +29,10 @@ public final class DictationController {
         /** Final text, after post-processing. */
         void onFinal(String text, Profiles.Profile profile);
 
+        /** Mic paused/resumed mid-session (toolbar pause button). */
+        default void onPausedChange(boolean paused) {
+        }
+
         void onError(String message);
     }
 
@@ -48,6 +52,7 @@ public final class DictationController {
     private final RecoveryAudio recovery;
 
     private StreamingEngine.Session session;
+    private volatile boolean paused;
     private Listener listener;
     private Profiles.Profile profile;
     private DictationService ownerService;
@@ -119,6 +124,17 @@ public final class DictationController {
                 finishOnEngineThread(committed, error);
             }
         });
+        paused = false;
+        if (!startMic()) {
+            cancel();
+            postError(newListener, "Microphone unavailable");
+            return false;
+        }
+        Haptics.start(context);
+        return true;
+    }
+
+    private boolean startMic() {
         try {
             mic.start((pcm, length, level) -> {
                 if (length > 0) {
@@ -132,12 +148,46 @@ public final class DictationController {
                     s.offer(Engine.pcm16ToFloat(pcm, length));
                 }
             });
-        } catch (Throwable t) {
-            cancel();
-            postError(newListener, messageOf(t));
+            return true;
+        } catch (Throwable err) {
             return false;
         }
-        Haptics.pulse(context, Haptics.START_MS);
+    }
+
+    public synchronized boolean isPaused() {
+        return paused && isActive();
+    }
+
+    /** Pauses the microphone mid-session; the recognizer stays open. */
+    public synchronized void pause() {
+        if (!isActive() || paused) {
+            return;
+        }
+        mic.stop();
+        paused = true;
+        Listener l = listener;
+        ui.post(() -> {
+            if (l != null) {
+                l.onPausedChange(true);
+            }
+        });
+    }
+
+    public synchronized boolean resume() {
+        if (!isActive() || !paused) {
+            return false;
+        }
+        if (!startMic()) {
+            return false;
+        }
+        paused = false;
+        Haptics.start(context);
+        Listener l = listener;
+        ui.post(() -> {
+            if (l != null) {
+                l.onPausedChange(false);
+            }
+        });
         return true;
     }
 
@@ -157,7 +207,7 @@ public final class DictationController {
             return;
         }
         mic.stop();
-        Haptics.pulse(context, Haptics.STOP_MS);
+        paused = false;
         session.stop();
     }
 
@@ -217,7 +267,8 @@ public final class DictationController {
                     return;
                 }
                 String cleaned = PostProcessor.apply(p, result[0] == null ? "" : result[0]);
-                new HistoryStore(context).add(cleaned, "recovered recording", p.name);
+                new HistoryStore(context).add(cleaned, result[0] == null ? "" : result[0],
+                        "recovered recording", p.name);
                 wav.delete();
                 ui.post(() -> {
                     if (l != null && !cleaned.isEmpty()) {
@@ -248,6 +299,9 @@ public final class DictationController {
             return;
         }
         if (error != null) {
+            new HistoryStore(context).add("(failed) " + error, "",
+                    "failed: " + error, p == null ? "" : p.name);
+            Haptics.error(context);
             postError(l, error);
             return;
         }
@@ -255,7 +309,12 @@ public final class DictationController {
         io.execute(() -> {
             String cleaned = PostProcessor.apply(p, raw);
             if (!cleaned.isEmpty()) {
-                new HistoryStore(context).add(cleaned, "dictation", p == null ? "" : p.name);
+                new HistoryStore(context).add(cleaned, raw, "dictation", p == null ? "" : p.name);
+                Haptics.stop(context);
+            } else {
+                Haptics.error(context);
+            }
+            if (!cleaned.isEmpty()) {
                 new Prefs(context).setLastResult(cleaned, "dictation");
             }
             ui.post(() -> l.onFinal(cleaned, p));
