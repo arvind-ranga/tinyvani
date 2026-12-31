@@ -17,14 +17,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
+      # ubuntu-latest runners ship the Android SDK + cmdline-tools; the
+      # setup-android action currently fails resolving the legacy "tools"
+      # package, so install the pinned packages with sdkmanager directly.
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       # Builds the tinyasr engine for arm64 from its pinned revision and stages
       # the static library, the header and the model packs for the "full" flavor.
